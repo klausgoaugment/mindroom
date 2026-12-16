@@ -21,7 +21,7 @@ from mindroom.approval.receipt import _build_approval_receipt, approval_receipt_
 from mindroom.approval.receipt_readers import approval_receipt_context
 from mindroom.attachments.media import attachment_records_to_media
 from mindroom.attachments.storage import AttachmentRecord
-from mindroom.config.models import ModelConfig
+from mindroom.config.models import ModelConfig, ModelTable
 from mindroom.constants import resolve_runtime_paths
 from mindroom.event_journal.approval_calls import ApprovalCall, ApprovalDecision, approval_arguments_digest
 from mindroom.history.request_messages import TurnMessages, build_request, build_resume_request, scope_history_messages
@@ -1916,6 +1916,22 @@ def test_codex_requests_carry_instructions_and_drop_the_fields_codex_rejects(tmp
     assert "max_output_tokens" not in request
     assert "temperature" not in request
     assert adapter.identity.id == "gpt-5.6-sol"
+
+
+def test_a_codex_fast_reference_requests_the_priority_tier(tmp_path: Path) -> None:
+    """``name+fast`` sends ``service_tier: priority``, and the plain name sends no tier."""
+    paths = resolve_runtime_paths(config_path=tmp_path / "config.yaml", storage_path=tmp_path / "data", process_env={})
+    models = ModelTable(
+        {"sol": ModelConfig(provider="codex", id="gpt-6.2-sol", extra_kwargs={"codex_home": str(tmp_path / ".codex")})},
+    )
+    runtime = provider_runtime(paths, codex_default_instructions="Default Codex instructions.")
+
+    fast, plain = (build_provider(models[reference], runtime) for reference in ("sol+fast", "sol"))
+
+    assert isinstance(fast, ResponsesAdapter)
+    assert isinstance(plain, ResponsesAdapter)
+    assert _request(fast, [Message(role="user", content="Hi")])["service_tier"] == "priority"
+    assert "service_tier" not in _request(plain, [Message(role="user", content="Hi")])
 
 
 def test_a_codex_request_drops_a_temperature_override_as_it_drops_the_configured_one(tmp_path: Path) -> None:

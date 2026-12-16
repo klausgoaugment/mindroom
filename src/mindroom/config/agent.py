@@ -598,8 +598,10 @@ class AgentConfig(BaseModel):
             msg = "allowed_subagent_models must not be empty; omit or set to null to allow all configured models"
             raise ValueError(msg)
         for entry in models:
-            if split_model_reference(entry)[1] is not None:
-                msg = f"allowed_subagent_models: {entry!r} must be a configured model alias without '@<level>'"
+            if split_model_reference(entry)[0] != entry:
+                msg = (
+                    f"allowed_subagent_models: {entry!r} must be a configured model alias without '@<level>' or '+fast'"
+                )
                 raise ValueError(msg)
         return validate_unique_entries(models, field_name="allowed_subagent_models")
 

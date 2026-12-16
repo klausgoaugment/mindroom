@@ -42,3 +42,11 @@ Claude 5 models reject disabled thinking, so do not list `off` for them.
 
 To replace per-level entries such as `opus` and `opus_high`, add a `reasoning` block to `opus`, point references at `opus@high`, and delete `opus_high`.
 Thread and room overrides that named the deleted entry, or a level later removed from `levels`, are ignored like any override naming a removed model, so room-level model selection applies again.
+
+## Fast Mode
+
+Append `+fast` to a reference of an `openai` or `codex` model, as in `sol+fast` or `sol@xhigh+fast`, to send its requests with `service_tier: priority`, OpenAI's faster and more expensive priority processing.
+It works wherever `name@level` does, including `!model sol+fast` and a client's model picker, which shows a fast toggle beside the effort for these models.
+A reply in fast mode shows its model as `<display name> (fast)` or `<display name> (<level>, fast)`, and `+fast` on another provider is rejected.
+Fallbacks and paid overflow routes run in fast mode when they offer it.
+[Budgets](https://docs.mindroom.chat/budgets/) price fast-mode usage at the model's normal rates, not the priority tier's.

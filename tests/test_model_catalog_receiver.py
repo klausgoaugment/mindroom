@@ -655,6 +655,39 @@ async def test_selection_reports_model_keys_and_their_reasoning_levels(
 
 
 @pytest.mark.asyncio
+async def test_selection_reports_fast_mode_beside_the_model_key(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An override or inherited model in fast mode reports its catalog key with ``fast`` beside it."""
+    callback, _, current, sent, _, agent = receiver_setup(tmp_path, monkeypatch)
+    config = current[0]
+    paths = runtime_paths_for(config)
+    reasoning = ReasoningConfig(levels=["low", "high"], default="low")
+    config.models["room"] = ModelConfig(provider="codex", id="room-model")
+    config.models["thread"] = ModelConfig(provider="openai", id="thread-model", reasoning=reasoning)
+    set_room_model_override(paths, room_id=ROOM, model_name="room+fast")
+    set_thread_model_override(
+        paths,
+        thread_id="$root",
+        model_name="thread@high+fast",
+        entity_names=("helper",),
+        config=config,
+    )
+
+    await callback(request())
+
+    assert sent.call_args.kwargs["content"]["selection"] == {
+        "override": "thread",
+        "reasoning": "high",
+        "fast": True,
+        "inherited": [
+            {"entity": "helper", "user_id": agent, "model": "room", "fast": True, "source": "room"},
+        ],
+    }
+
+
+@pytest.mark.asyncio
 async def test_selection_reports_only_an_override_governing_every_picker_entity(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

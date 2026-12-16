@@ -44,6 +44,7 @@ class ModelCatalogEntry(TypedDict):
     icon_url: NotRequired[str]
     reasoning_levels: NotRequired[list[str]]
     reasoning_default: NotRequired[str]
+    fast: NotRequired[bool]
 
 
 def _matrix_uri(value: str) -> bool:
@@ -173,6 +174,8 @@ class ModelCatalog:
             if model.reasoning is not None:
                 entry["reasoning_levels"] = list(model.reasoning.levels)
                 entry["reasoning_default"] = model.reasoning.default
+            if model.offers_fast:
+                entry["fast"] = True
             entries.append(entry)
         await self._publish_local_icons(entries_by_icon)
         serialized = json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

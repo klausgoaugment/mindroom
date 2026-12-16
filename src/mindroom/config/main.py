@@ -69,6 +69,7 @@ from mindroom.config.models import (
     ModelTable,
     RouterConfig,
     allows_connection_fallback,
+    closest_reference,
     effective_model_reference,
     fallback_references,
     reject_unmergeable_spellings,
@@ -589,7 +590,7 @@ class Config(BaseModel):
     def validate_model_names(cls, models: dict[str, ModelConfig]) -> ModelTable:
         """Reject an empty model name, or one with a character its dashboard key ``model:<name>`` cannot carry.
 
-        The names cannot carry ``@``, so the returned table reads ``name@level`` as the model at that level.
+        The names cannot carry ``@`` or ``+``, so the returned table reads ``name[@level][+fast]`` as that choice.
         """
         invalid = sorted(name for name in models if not SERVICE_NAME_PATTERN.fullmatch(name))
         if invalid:
@@ -1585,11 +1586,10 @@ class Config(BaseModel):
 
     def paid_overflow_references(self, model_name: str) -> list[str]:
         """Return configured paid overflow routes in dispatch order."""
-        name, level = split_model_reference(model_name)
-        if (overflow := self.models[name].codex_paid_overflow) is None:
+        if (overflow := self.models[split_model_reference(model_name)[0]].codex_paid_overflow) is None:
             return []
         return [
-            ref if level is not None and (ref := f"{alias}@{level}") in self.models else alias
+            closest_reference(self.models, alias, model_name)
             for alias in (overflow.openai, overflow.openrouter)
             if alias is not None
         ]

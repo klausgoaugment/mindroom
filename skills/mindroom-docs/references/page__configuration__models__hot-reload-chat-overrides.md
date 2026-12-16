@@ -22,7 +22,7 @@ Users can change that per thread or per room, and the most specific choice wins:
 Thread and room overrides name models from the `models:` section and survive restarts.
 A Matrix client's model picker lists the configured models and changes the thread override like `!model`.
 The picker works in encrypted and unencrypted rooms when at least one agent you may address is joined; teams alone do not qualify.
-It shows each model's key, display name, provider, model ID, icon, and [reasoning levels](#reasoning-levels), never API keys, hosts, local paths, or `extra_kwargs`.
+It shows each model's key, display name, provider, model ID, icon, [reasoning levels](#reasoning-levels), and whether it offers [fast mode](#fast-mode), never API keys, hosts, local paths, or `extra_kwargs`.
 Catalogs with more than 256 models or over 64 KiB are not offered to the picker; `!model` still works.
 The client protocol is described in [Model Selection Protocol](https://docs.mindroom.chat/architecture/matrix/#model-selection-protocol).
 

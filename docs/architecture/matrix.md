@@ -81,8 +81,8 @@ The private reply type is `io.mindroom.models.response`:
   "capabilities": ["model_selection", "thread_model_on_root"],
   "agent_user_ids": ["@mindroom_helper:example.org"],
   "catalog_revision": "sha256-of-published-entries",
-  "models": [{"key":"fast","display_name":"Quick helper","provider":"openai","id":"gpt-6.3-astra","icon_url":"mxc://example.org/image","reasoning_levels":["low","high"],"reasoning_default":"low"}],
-  "selection": {"override":"fast","reasoning":"high","inherited":[{"entity":"helper","user_id":"@mindroom_helper:example.org","model":"fast","source":"agent"}]}
+  "models": [{"key":"fast","display_name":"Quick helper","provider":"openai","id":"gpt-6.3-astra","icon_url":"mxc://example.org/image","reasoning_levels":["low","high"],"reasoning_default":"low","fast":true}],
+  "selection": {"override":"fast","reasoning":"high","fast":true,"inherited":[{"entity":"helper","user_id":"@mindroom_helper:example.org","model":"fast","source":"agent"}]}
 }
 ```
 
@@ -91,8 +91,9 @@ The response omits `thread_id` when the request did.
 It names a thread override only when every requester-visible responding entity uses that override, and is `null` when those entities have different thread overrides or some have none.
 `inherited` lists requester-visible responding entities with their room-level model, ignoring thread overrides.
 Each `inherited[].user_id` is that agent's or team's own Matrix account, and each `inherited[].source` names what chose that model: `room` for the room's `model` setting, `room_config` for the room's authored `room_models` entry, or `agent` for the entity's own configured model.
-`reasoning_levels` and `reasoning_default` appear only on models with [reasoning levels](../configuration/models.md#reasoning-levels).
+`reasoning_levels` and `reasoning_default` appear only on models with [reasoning levels](../configuration/models.md#reasoning-levels), and `fast: true` only on models that offer [fast mode](../configuration/models.md#fast-mode).
 `selection.override` and each `inherited[].model` are catalog keys; when the chosen reference is `key@level`, a `reasoning` field beside them carries the level, and it is absent otherwise.
+When the chosen reference ends in `+fast`, a `fast: true` field beside them says so, and it is absent otherwise.
 This explains what resetting the thread will use, including different defaults across agents and teams.
 
 Each request reads current config.
@@ -121,7 +122,7 @@ A catalog advertising `thread_model_on_root` supports an optional pick on the re
 {"io.mindroom.thread_model":{"version":1,"runtime_user_id":"@mindroom_helper:example.org","runtime_device_id":"DEVICE","model":"fast@high"}}
 ```
 
-Use the account and device that answered authenticated discovery for `runtime_user_id` and `runtime_device_id`, and a catalog key or `key@level` for `model`.
+Use the account and device that answered authenticated discovery for `runtime_user_id` and `runtime_device_id`, and a catalog key or `key@level`, either optionally followed by `+fast`, for `model`.
 The device must still be running in this runtime, but it need not still be the room's elected catalog poster.
 The values must be nonempty, unpadded strings: up to 255 characters for the device ID and 1024 each for the account ID and model.
 Omit the key to inherit the defaults; it is not a room-wide setting or a separate event.
@@ -150,7 +151,8 @@ Mutations use the ordinary `m.room.message` / `m.text` path with readable body `
 ```
 
 `operation` is `set` or `reset`; reset omits `model`.
-`model` is a catalog key or `key@level` for one of the key's `reasoning_levels`, and the result's `override` echoes it as sent.
+`model` is a catalog key or `key@level` for one of the key's `reasoning_levels`, followed by `+fast` for a key with `fast: true`, and the result's `override` echoes it as sent.
+A runtime without fast mode rejects a `+fast` reference as an unknown model or level.
 Explicit set permits keys such as `default`, `reset`, or `list`.
 The required runtime device ID comes from authenticated discovery, routes the command to the account that answered that discovery, and grants no authority.
 Actual room and canonical thread come from Matrix event routing.

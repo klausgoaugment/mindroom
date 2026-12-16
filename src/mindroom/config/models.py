@@ -87,8 +87,10 @@ __all__ = [
     "ToolDeferMode",
     "ToolTracePreviewConfig",
     "allows_connection_fallback",
+    "closest_reference",
     "effective_model_reference",
     "fallback_references",
+    "is_fast_reference",
     "lazy_loading_prohibited_reason",
     "normalize_api_key_setting",
     "reject_unmergeable_spellings",
@@ -1103,6 +1105,10 @@ class ModelPricing(_TokenRates):
 
 
 _ReasoningLevel = Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+# Model names cannot carry ``+``, so ``name[@level]+fast`` never collides with a configured name.
+_FAST_SUFFIX = "+fast"
+# Routes whose endpoints serve OpenAI's priority processing through ``service_tier``.
+_FAST_ROUTES = frozenset({"openai", "codex"})
 
 
 class ReasoningConfig(BaseModel):
@@ -1389,6 +1395,11 @@ class ModelConfig(BaseModel):
         """Return the key set through ``api_key`` or ``extra_kwargs.api_key``, if any."""
         return self.api_key or (self.extra_kwargs or {}).get("api_key")
 
+    @property
+    def offers_fast(self) -> bool:
+        """Whether ``name+fast`` can run this model on the provider's priority tier."""
+        return provider_route(self.provider) in _FAST_ROUTES
+
     def at_level(self, level: _ReasoningLevel) -> ModelConfig:
         """Return this model running at ``level``, named ``"<display name> (<level>)"``."""
         assert self.reasoning is not None
@@ -1401,9 +1412,22 @@ class ModelConfig(BaseModel):
 
 
 def split_model_reference(reference: str) -> tuple[str, str | None]:
-    """Split a model reference ``name@level`` into the model name and the level, which is None without ``@``."""
-    name, separator, level = reference.partition("@")
+    """Split a model reference ``name[@level][+fast]`` into the model name and the level, which is None without ``@``."""
+    name, separator, level = reference.removesuffix(_FAST_SUFFIX).partition("@")
     return name, level if separator else None
+
+
+def is_fast_reference(reference: str) -> bool:
+    """Return whether a model reference asks for fast mode with a trailing ``+fast``."""
+    return reference.endswith(_FAST_SUFFIX)
+
+
+def closest_reference(models: Mapping[str, ModelConfig], alias: str, reference: str) -> str:
+    """Return ``alias`` at the level and in the fast mode ``reference`` names, where ``alias`` offers them."""
+    level = split_model_reference(reference)[1]
+    closest = f"{alias}@{level}" if level is not None and f"{alias}@{level}" in models else alias
+    fast = f"{closest}{_FAST_SUFFIX}"
+    return fast if is_fast_reference(reference) and fast in models else closest
 
 
 def effective_model_reference(models: Mapping[str, ModelConfig], reference: str) -> tuple[str, str | None]:
@@ -1451,56 +1475,70 @@ def _fallback_order(models: Mapping[str, ModelConfig], name: str) -> list[str]:
 
 
 def fallback_references(models: Mapping[str, ModelConfig], reference: str) -> list[str]:
-    """Use the primary's reasoning level on each fallback that offers it."""
-    name, level = split_model_reference(reference)
-    fallbacks = _fallback_order(models, name)
-    if level is None:
-        return fallbacks
-    return [ref if (ref := f"{fallback}@{level}") in models else fallback for fallback in fallbacks]
+    """Use the primary's reasoning level and fast mode on each fallback that offers them."""
+    name = split_model_reference(reference)[0]
+    return [closest_reference(models, fallback, reference) for fallback in _fallback_order(models, name)]
 
 
 def unsupported_level_message(models: Mapping[str, ModelConfig], reference: object) -> str | None:
-    """Describe why ``name@level`` is rejected when ``name`` exists but ``level`` is not one of its levels."""
+    """Describe why ``name@level`` or ``name+fast`` is rejected when ``name`` exists but does not offer that choice."""
     if not isinstance(reference, str):
         return None
     name, level = split_model_reference(reference)
-    if level is None or (model := models.get(name)) is None:
+    if (model := models.get(name)) is None:
         return None
-    if model.reasoning is not None and level in model.reasoning.levels:
-        return None
-    supported = ", ".join(model.reasoning.levels) if model.reasoning else "none"
-    return f"unsupported level {level!r} for {name}; supported: {supported}"
+    if level is not None and (model.reasoning is None or level not in model.reasoning.levels):
+        supported = ", ".join(model.reasoning.levels) if model.reasoning else "none"
+        return f"unsupported level {level!r} for {name}; supported: {supported}"
+    if is_fast_reference(reference) and not model.offers_fast:
+        return f"fast mode is not available for {name}; it needs provider openai or codex"
+    return None
 
 
 class ModelTable(dict[str, ModelConfig]):
-    """The configured models by name; a reference ``name@level`` also finds the model at one of its levels.
+    """The configured models by name; a reference ``name[@level][+fast]`` also finds the model at that choice.
 
     Iteration, ``len``, and serialization see only the configured names, so listings and saved config never show
-    a level.
+    a level or fast mode.
     """
 
-    def _at_level(self, reference: object) -> ModelConfig | None:
-        """Return the model a ``name@level`` reference names, or None for any other key."""
+    def _at_choice(self, reference: object) -> ModelConfig | None:
+        """Return the model a ``name@level`` or ``name[@level]+fast`` reference names, or None for any other key."""
         if not isinstance(reference, str):
             return None
         name, level = split_model_reference(reference)
-        model = super().get(name)
-        if level is None or model is None or model.reasoning is None or level not in model.reasoning.levels:
+        fast = is_fast_reference(reference)
+        base = super().get(name)
+        if base is None or (level is None and not fast) or (fast and not base.offers_fast):
             return None
-        return model if level == model.reasoning.default else model.at_level(level)
+        model = base
+        if level is not None:
+            if base.reasoning is None or level not in base.reasoning.levels:
+                return None
+            if level != base.reasoning.default:
+                model = base.at_level(level)
+        if not fast:
+            return model
+        labels = f"{level}, fast" if model is not base else "fast"
+        return model.model_copy(
+            update={
+                "extra_kwargs": {**(model.extra_kwargs or {}), "service_tier": "priority"},
+                "display_name": f"{base.display_name} ({labels})" if base.display_name else None,
+            },
+        )
 
     def __contains__(self, reference: object) -> bool:
-        """Return whether ``reference`` names a configured model or one of its levels."""
-        return super().__contains__(reference) or self._at_level(reference) is not None
+        """Return whether ``reference`` names a configured model or one of its choices."""
+        return super().__contains__(reference) or self._at_choice(reference) is not None
 
     def __getitem__(self, reference: str) -> ModelConfig:
-        """Return the model ``reference`` names, at its level for ``name@level``."""
-        model = self._at_level(reference)
+        """Return the model ``reference`` names, at its level and speed for ``name[@level][+fast]``."""
+        model = self._at_choice(reference)
         return super().__getitem__(reference) if model is None else model
 
     def get(self, reference: str, default: ModelConfig | None = None) -> ModelConfig | None:  # ty: ignore[incompatible-method-override]
-        """Return the model ``reference`` names, at its level for ``name@level``, or ``default``."""
-        model = self._at_level(reference)
+        """Return the model ``reference`` names, at its level and speed for ``name[@level][+fast]``, or ``default``."""
+        model = self._at_choice(reference)
         return super().get(reference, default) if model is None else model
 
 

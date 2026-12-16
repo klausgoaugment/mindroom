@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypeIs, cast
 
 import nio
 
-from mindroom.config.models import split_model_reference
+from mindroom.config.models import is_fast_reference, split_model_reference
 from mindroom.logging_config import get_logger
 from mindroom.matrix.device_identity import PinnedMatrixDevice
 from mindroom.matrix.olm_to_device import (
@@ -104,11 +104,16 @@ def _parse(event: object) -> _Request | None:
 
 
 def _model_choice(field: str, reference: str | None) -> dict[str, object]:
-    """Report a model reference as its catalog key in ``field``, with its level as ``reasoning`` when it names one."""
+    """Report a model reference as its catalog key in ``field``, its level as ``reasoning``, and ``fast`` when set."""
     if reference is None:
         return {field: None}
     model_name, level = split_model_reference(reference)
-    return {field: model_name} if level is None else {field: model_name, "reasoning": level}
+    choice: dict[str, object] = {field: model_name}
+    if level is not None:
+        choice["reasoning"] = level
+    if is_fast_reference(reference):
+        choice["fast"] = True
+    return choice
 
 
 def _drop(

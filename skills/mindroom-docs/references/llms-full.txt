@@ -3160,6 +3160,14 @@ Claude 5 models reject disabled thinking, so do not list `off` for them.
 To replace per-level entries such as `opus` and `opus_high`, add a `reasoning` block to `opus`, point references at `opus@high`, and delete `opus_high`.
 Thread and room overrides that named the deleted entry, or a level later removed from `levels`, are ignored like any override naming a removed model, so room-level model selection applies again.
 
+## Fast Mode
+
+Append `+fast` to a reference of an `openai` or `codex` model, as in `sol+fast` or `sol@xhigh+fast`, to send its requests with `service_tier: priority`, OpenAI's faster and more expensive priority processing.
+It works wherever `name@level` does, including `!model sol+fast` and a client's model picker, which shows a fast toggle beside the effort for these models.
+A reply in fast mode shows its model as `<display name> (fast)` or `<display name> (<level>, fast)`, and `+fast` on another provider is rejected.
+Fallbacks and paid overflow routes run in fast mode when they offer it.
+[Budgets](https://docs.mindroom.chat/budgets/) price fast-mode usage at the model's normal rates, not the priority tier's.
+
 ## Hot Reload
 
 After a successful config reload, changes to a model definition, including its provider options, model ID, and `context_window`, apply from the next agent or team reply and the next routing decision without restarting the bot.
@@ -3181,7 +3189,7 @@ Users can change that per thread or per room, and the most specific choice wins:
 Thread and room overrides name models from the `models:` section and survive restarts.
 A Matrix client's model picker lists the configured models and changes the thread override like `!model`.
 The picker works in encrypted and unencrypted rooms when at least one agent you may address is joined; teams alone do not qualify.
-It shows each model's key, display name, provider, model ID, icon, and [reasoning levels](#reasoning-levels), never API keys, hosts, local paths, or `extra_kwargs`.
+It shows each model's key, display name, provider, model ID, icon, [reasoning levels](#reasoning-levels), and whether it offers [fast mode](#fast-mode), never API keys, hosts, local paths, or `extra_kwargs`.
 Catalogs with more than 256 models or over 64 KiB are not offered to the picker; `!model` still works.
 The client protocol is described in [Model Selection Protocol](https://docs.mindroom.chat/architecture/matrix/#model-selection-protocol).
 

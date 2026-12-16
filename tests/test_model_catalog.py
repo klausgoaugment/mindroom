@@ -38,7 +38,9 @@ async def test_catalog_allowlist_and_live_metadata_revision(tmp_path: Path) -> N
         },
     )
     entries, revision = await catalog.snapshot(config)
-    assert entries == [{"key": "fast", "display_name": "Quick helper", "provider": "openai", "id": "test-model"}]
+    assert entries == [
+        {"key": "fast", "display_name": "Quick helper", "provider": "openai", "id": "test-model", "fast": True},
+    ]
     assert len(revision) == 64
     config.models["fast"].api_key = "changed"
     assert (await catalog.snapshot(config))[1] == revision
@@ -68,11 +70,37 @@ async def test_catalog_entries_carry_reasoning_levels(tmp_path: Path) -> None:
             "id": "gpt-6.2-sol",
             "reasoning_levels": ["low", "high"],
             "reasoning_default": "low",
+            "fast": True,
         },
     ]
     assert config.models["sol"].reasoning is not None
     config.models["sol"].reasoning.levels.append("xhigh")
     assert (await catalog.snapshot(config))[1] != revision
+
+
+@pytest.mark.asyncio
+async def test_catalog_marks_fast_mode_only_on_openai_routes(tmp_path: Path) -> None:
+    """Only models whose route takes OpenAI's priority tier advertise fast mode."""
+    catalog = ModelCatalog(client=AsyncMock(spec=nio.AsyncClient), runtime_paths=test_runtime_paths(tmp_path))
+    config = Config.model_validate(
+        {
+            "models": {
+                "claude": {"provider": "anthropic", "id": "claude-sonnet-5-5"},
+                "gpt": {"provider": "openai", "id": "gpt-6.3-astra"},
+                "router": {"provider": "openrouter", "id": "openai/gpt-6.3-astra"},
+                "sol": {"provider": "codex", "id": "gpt-6.2-sol"},
+            },
+        },
+    )
+
+    entries, _ = await catalog.snapshot(config)
+
+    assert {entry["key"]: entry.get("fast", False) for entry in entries} == {
+        "claude": False,
+        "gpt": True,
+        "router": False,
+        "sol": True,
+    }
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,15 @@ import pytest
 from pydantic import ValidationError
 
 from mindroom.config.main import Config, ConfigRuntimeValidationError
-from mindroom.config.models import ModelConfig, ModelTable, ReasoningConfig, unsupported_level_message
+from mindroom.config.models import (
+    ModelConfig,
+    ModelTable,
+    ReasoningConfig,
+    fallback_references,
+    is_fast_reference,
+    split_model_reference,
+    unsupported_level_message,
+)
 from mindroom.config.runtime import validate_config_with_runtime
 from mindroom.constants import resolve_runtime_paths
 from mindroom.providers.reasoning import apply_reasoning_level
@@ -108,6 +116,63 @@ def test_a_reference_resolves_to_the_model_at_that_level() -> None:
         assert config.models.get(missing) is None
         with pytest.raises(KeyError):
             config.models[missing]
+
+
+def test_a_fast_reference_resolves_to_the_model_on_the_priority_tier() -> None:
+    config = _config(sol=_sol(extra_kwargs={"store": False}), claude={"provider": "anthropic", "id": "claude-opus-5-5"})
+
+    fast = config.models["sol+fast"]
+    high_fast = config.models["sol@high+fast"]
+
+    assert fast.extra_kwargs == {"store": False, "service_tier": "priority"}
+    assert fast.display_name == "Sol (fast)"
+    assert fast.reasoning == config.models["sol"].reasoning
+    assert high_fast.extra_kwargs == {"store": False, "service_tier": "priority"}
+    assert high_fast.reasoning is not None
+    assert high_fast.reasoning.default == "high"
+    assert high_fast.display_name == "Sol (high, fast)"
+    assert config.models["sol@medium+fast"].display_name == "Sol (fast)"
+    assert config.models["sol"].extra_kwargs == {"store": False}
+    for missing in ("claude+fast", "sol@xhigh+fast", "sol+fast+fast", "sol+fast@high", "+fast", "nope+fast"):
+        assert missing not in config.models
+        assert config.models.get(missing) is None
+    assert list(config.models) == ["sol", "claude"]
+
+
+def test_split_model_reference_ignores_fast_mode() -> None:
+    assert split_model_reference("sol@high+fast") == ("sol", "high")
+    assert split_model_reference("sol+fast") == ("sol", None)
+    assert is_fast_reference("sol@high+fast")
+    assert not is_fast_reference("sol@high")
+
+
+def test_unsupported_level_message_names_a_model_without_fast_mode() -> None:
+    models = _config(sol=_sol(), claude={"provider": "anthropic", "id": "claude-opus-5-5"}).models
+
+    assert unsupported_level_message(models, "claude+fast") == (
+        "fast mode is not available for claude; it needs provider openai or codex"
+    )
+    assert unsupported_level_message(models, "sol@xhigh+fast") == (
+        "unsupported level 'xhigh' for sol; supported: low, medium, high"
+    )
+    assert unsupported_level_message(models, "sol@high+fast") is None
+
+
+def test_a_fallback_keeps_fast_mode_only_when_it_offers_it() -> None:
+    models = _config(
+        sol=_sol(fallbacks=["gpt", "claude"]),
+        gpt={"provider": "openai", "id": "gpt-6.3-astra"},
+        claude={"provider": "anthropic", "id": "claude-opus-5-5", "reasoning": _LEVELS},
+    ).models
+
+    assert fallback_references(models, "sol@high+fast") == ["gpt+fast", "claude@high"]
+    assert fallback_references(models, "sol@high") == ["gpt", "claude@high"]
+
+
+def test_a_fast_reference_passes_runtime_validation(runtime_paths: RuntimePaths) -> None:
+    data = {"models": {"default": _sol()}, "agents": {"code": {"display_name": "Code", "model": "default@high+fast"}}}
+
+    assert validate_config_with_runtime(data, runtime_paths).agents["code"].model == "default@high+fast"
 
 
 def test_the_model_table_lists_and_saves_only_authored_models() -> None:

@@ -44,7 +44,7 @@ Choose a task or match the URL fragment:
   `#retries` `#stalled-streams` `#fallback-models`
 
 - Reasoning: `page__configuration__models__reasoning.md`
-  `#reasoning-levels`
+  `#reasoning-levels` `#fast-mode`
 
 - Hot reload & chat overrides: `page__configuration__models__hot-reload-chat-overrides.md`
   `#hot-reload` `#model-overrides-in-chat` `#model` `#room_model` `#thread_model`

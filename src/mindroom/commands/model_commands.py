@@ -167,9 +167,10 @@ async def handle_structured_model_command(
 
 
 def available_models_text(config: Config) -> str:
-    """List the configured models with their provider, ID, and reasoning levels."""
+    """List the configured models with their provider, ID, reasoning levels, and fast mode."""
     return "\n".join(
-        f"- `{name}` ({model.provider} {model.id}{f'; {model.reasoning.describe()}' if model.reasoning else ''})"
+        f"- `{name}` ({model.provider} {model.id}{f'; {model.reasoning.describe()}' if model.reasoning else ''}"
+        f"{'; +fast' if model.offers_fast else ''})"
         for name, model in config.models.items()
     )
 
@@ -190,7 +191,7 @@ def _show_thread_model(config: Config, runtime_paths: RuntimePaths, thread_id: s
         current = "No thread model override is set; room-level model selection applies."
     return (
         f"{current}\n\n**Available models:**\n{available_models_text(config)}\n\n"
-        "Use `/model <name>` or `/model <name>@<level>` inside a thread to switch it, "
+        "Use `/model <name>`, `/model <name>@<level>`, or append `+fast` inside a thread to switch it, "
         "or `/model reset` to remove the override."
     )
 

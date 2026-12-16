@@ -211,8 +211,8 @@ async def test_room_model_command_show_lists_state_and_available_models(tmp_path
     assert "No room model override" in response
     assert "configured room or entity models define the room default" in response
     assert "Thread model overrides still take precedence" in response
-    assert "`default` (openai default-model)" in response
-    assert "`large` (openai large-model)" in response
+    assert "`default` (openai default-model; +fast)" in response
+    assert "`large` (openai large-model; +fast)" in response
 
 
 def test_room_model_setting_is_scoped_by_room(tmp_path: Path) -> None:
@@ -635,8 +635,8 @@ async def test_room_model_command_unknown_name_lists_available_models(tmp_path: 
     state = resolve_room_model_override(context.runtime_paths, ROOM_ID, configured_models=context.config.models)
     assert state.active is None
     assert "Unknown model `missing`" in response
-    assert "`default` (openai default-model)" in response
-    assert "`large` (openai large-model)" in response
+    assert "`default` (openai default-model; +fast)" in response
+    assert "`large` (openai large-model; +fast)" in response
 
 
 async def _run_room_model_command(context: CommandHandlerContext, sender: str, args_text: str) -> str:

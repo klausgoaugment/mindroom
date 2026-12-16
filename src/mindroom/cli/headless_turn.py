@@ -108,9 +108,9 @@ def _turn_config(launch: Launch, raw: Run) -> tuple[Run, str | None]:
     if launch.kind == "ad_hoc" or launch.model is not None:
         models = _section(raw, "models")
         reference = "default" if launch.model is None else launch.model
-        name, level = split_model_reference(reference)
+        name = split_model_reference(reference)[0]
         alias: str | None
-        if reference in models or (level is not None and name in models):
+        if reference in models or (name != reference and name in models):
             alias = reference
             name = reference if reference in models else name
             model = _section(models, name)

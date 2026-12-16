@@ -720,8 +720,23 @@ def test_model_command_sets_a_model_at_a_level_and_lists_the_levels(tmp_path: Pa
     assert resolved_thread_models(config, paths)["helper"] == "cheap@high"
     rejected = _run_model_command(config, "cheap@xhigh", USER)
     assert rejected.startswith("❌ unsupported level 'xhigh' for cheap; supported: low, high.")
-    assert "- `cheap` (openai cheap-model; levels: low, high; default low)\n" in rejected
+    assert "- `cheap` (openai cheap-model; levels: low, high; default low; +fast)\n" in rejected
     assert resolved_thread_models(config, paths)["helper"] == "cheap@high"
+
+
+def test_model_command_sets_fast_mode_only_where_the_model_offers_it(tmp_path: Path) -> None:
+    """``!model name@level+fast`` stores the reference; a model off the OpenAI routes rejects ``+fast``."""
+    config = restricted_config(tmp_path)
+    config.models["cheap"] = ModelConfig(provider="openai", id="cheap-model", reasoning=_LEVELS)
+    config.models["claude"] = ModelConfig(provider="anthropic", id="claude-sonnet-5-5")
+    paths = runtime_paths_for(config)
+
+    assert "`cheap@high+fast`" in _run_model_command(config, "cheap@high+fast", USER)
+    assert resolved_thread_models(config, paths)["helper"] == "cheap@high+fast"
+    rejected = _run_model_command(config, "claude+fast", USER)
+    assert rejected.startswith("❌ fast mode is not available for claude; it needs provider openai or codex.")
+    assert rejected.endswith("- `claude` (anthropic claude-sonnet-5-5)")
+    assert resolved_thread_models(config, paths)["helper"] == "cheap@high+fast"
 
 
 @pytest.mark.asyncio

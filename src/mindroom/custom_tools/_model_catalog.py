@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from mindroom.budgets.pricing import model_prices
@@ -37,7 +38,8 @@ def _model_choice(
         _, _, effort = self_copy_default.partition("@")
         selected = (
             f": {self_copy_default}"
-            if effort and (model.reasoning is None or effort != model.reasoning.default)
+            if (effort and (model.reasoning is None or effort != model.reasoning.default))
+            or self_copy_default.endswith("+fast")
             else ""
         )
         choice += f" [self-copy default{selected}]"
@@ -99,7 +101,8 @@ def format_model_catalog(
             default_model = caller.model
     if any(model.reasoning for model in filtered.values()):
         prefix += " (append @<level> for reasoning effort; * = default)"
-    alias = default_model.partition("@")[0] if default_model is not None else None
+    # Model names carry neither `@` nor `+`, so the alias ends before a level or fast mode.
+    alias = re.split(r"[@+]", default_model, maxsplit=1)[0] if default_model is not None else None
     prices = model_prices(config)
     choices = []
     has_rates = False
